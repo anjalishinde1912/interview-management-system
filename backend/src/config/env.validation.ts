@@ -5,6 +5,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  Length,
   Max,
   Min,
   MinLength,
@@ -41,6 +42,20 @@ export class EnvironmentVariables {
 
   @IsString()
   OFFICE_TIMEZONE = 'Asia/Kolkata';
+
+  /** ISO 3166 country used for phone numbers typed without a country code (02). */
+  @IsString()
+  @Length(2, 2)
+  PHONE_DEFAULT_COUNTRY = 'IN';
+
+  /** Local file storage folder (dev adapter, 02). Git-ignored. */
+  @IsString()
+  UPLOAD_DIR = 'uploads';
+
+  /** Hard ceiling on any upload, in bytes. Per-kind limits are the `files.*` settings. */
+  @IsInt()
+  @Min(1)
+  UPLOAD_MAX_BYTES: number = 10 * 1024 * 1024;
 
   @IsString()
   @MinLength(32)

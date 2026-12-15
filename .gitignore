@@ -7,6 +7,9 @@ build/
 coverage/
 *.tsbuildinfo
 
+# Local file storage (resumes, photos): personal data, never committed
+uploads/
+
 # Environment
 .env
 .env.*

@@ -1,0 +1,11 @@
+{
+  "moduleFileExtensions": ["js", "json", "ts"],
+  "rootDir": "..",
+  "testRegex": "test/.*\\.e2e-spec\\.ts$",
+  "transform": { "^.+\\.(t|j)s$": "ts-jest" },
+  "moduleNameMapper": { "^openid-client$": "<rootDir>/test/stubs/openid-client.ts" },
+  "setupFiles": ["<rootDir>/test/e2e-env.ts"],
+  "globalSetup": "<rootDir>/test/global-setup.ts",
+  "testEnvironment": "node",
+  "testTimeout": 30000
+}

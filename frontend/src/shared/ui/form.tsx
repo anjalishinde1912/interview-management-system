@@ -1,12 +1,26 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, SelectHTMLAttributes } from 'react';
+import type {
+  ButtonHTMLAttributes,
+  InputHTMLAttributes,
+  SelectHTMLAttributes,
+  TextareaHTMLAttributes,
+} from 'react';
 import { cn } from '@/shared/lib/utils';
 
-/** Small form primitives for the admin pages. Replace with shadcn/ui (npx shadcn add) when it lands. */
+/** Small form primitives shared by every feature. Replace with shadcn/ui (npx shadcn add) when it lands. */
 
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
       className={cn('h-9 rounded-md border bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring', className)}
+      {...props}
+    />
+  );
+}
+
+export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return (
+    <textarea
+      className={cn('min-h-20 rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring', className)}
       {...props}
     />
   );

@@ -3,12 +3,14 @@
 // Naming: a relation `x` has its foreign-key column `xId` (for example markedInBy / markedInById).
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pg_trgm] // trigram index for candidate name search (02)
 }
 
 // ─── Enums ──────────────────────────────────────────────────────────────────
@@ -234,7 +236,9 @@ model Candidate {
   positionApplied String
   idProofType     IdProofType?
   idProofLast4    String?      @db.VarChar(4) // never the full ID number
+  /// Storage key of the face photo (never an ID card). Served through the API, never directly.
   photoUrl        String?
+  /// Storage key of the resume. Served through the API, never directly.
   resumeUrl       String?
   notes           String?
   isArchived      Boolean      @default(false)
@@ -243,8 +247,10 @@ model Candidate {
 
   visits Visit[]
 
+  @@index([fullName(ops: raw("gin_trgm_ops"))], type: Gin)
   @@index([phone])
   @@index([email])
+  @@index([isArchived, updatedAt])
 }
 
 model Visit {

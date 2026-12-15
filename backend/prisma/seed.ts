@@ -14,11 +14,20 @@ const roleMappings: { position: string; role: Role }[] = [
 // Defaults from the feature docs; editable later by ADMIN.
 const settings: { key: string; value: Prisma.InputJsonValue }[] = [
   { key: 'auth.idleTimeoutMinutes', value: { SECURITY: 15, default: 480 } },
+  { key: 'candidates.idProofTypes', value: ['AADHAAR', 'PAN', 'PASSPORT', 'DRIVING_LICENCE', 'VOTER_ID'] },
+  {
+    key: 'files.limits',
+    value: {
+      resume: { maxBytes: 5 * 1024 * 1024, types: ['pdf', 'docx', 'doc'] },
+      photo: { maxBytes: 2 * 1024 * 1024, types: ['jpeg', 'png', 'webp'] },
+    },
+  },
   {
     key: 'notifications.officeHours',
     value: { days: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'], start: '09:00', end: '19:00' },
   },
   { key: 'notifications.batchWindowMinutes', value: 5 },
+  { key: 'interviews.roundDurationMinutes', value: { min: 15, max: 240 } },
   { key: 'monitoring.overdueGraceMinutes', value: 0 },
   { key: 'extensions.maxPerRound', value: 2 },
   { key: 'extensions.maxMinutes', value: 60 },

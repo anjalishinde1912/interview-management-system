@@ -35,7 +35,11 @@ export interface UserFilters {
 
 export const authApi = {
   options: () => api.get<LoginOptions>('/auth/options'),
-  devLogin: (body: { email: string; name: string; position?: string }) =>
+  /** Dev only: whether an account exists, so the form shows Login or Sign up. */
+  devLoginCheck: (body: { email: string }) =>
+    api.post<{ exists: boolean; name: string | null }>('/auth/dev-login/check', body),
+  /** Dev only: login sends just the email; sign up also sends name and position. */
+  devLogin: (body: { email: string; name?: string; position?: string }) =>
     api.post<CurrentUser>('/auth/dev-login', body),
 
   listUsers: (filters: UserFilters) => {

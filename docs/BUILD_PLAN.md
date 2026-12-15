@@ -12,9 +12,9 @@ How we turn the 10 feature review docs into working code. This file is the singl
 | Phase | Feature | Status | Notes |
 |---|---|---|---|
 | 0 | Foundation (scaffold, schema, guards, socket, queues, local setup) | ✅ Done | DB migrated and seeded; API and web app run locally |
-| 1 | [01 Auth & Roles](features/01-auth.md) | ✅ Built | Real SSO untested until IT gives OIDC details; e2e tests pending (see 01 notes below) |
-| 2 | [02 Candidates](features/02-candidates.md) | 🔨 Next | |
-| 3 | [03 Interviewers](features/03-interviewers.md) | ⏳ | |
+| 1 | [01 Auth & Roles](features/01-auth.md) | ✅ Built | Real SSO untested until IT gives OIDC details; guard e2e tests added with 02 |
+| 2 | [02 Candidates](features/02-candidates.md) | ✅ Built | Browser click-through still to do by a person (see 02 notes below) |
+| 3 | [03 Interviewers](features/03-interviewers.md) | 🔨 Next | |
 | 4 | [04 Interviews](features/04-interviews.md) | ⏳ | Visits + rounds; calendar invites stubbed |
 | 5 | [05 Candidate Entry](features/05-candidate-entry.md) | ⏳ | |
 | 6 | [08 Candidate Exit](features/08-candidate-exit.md) | ⏳ | |
@@ -92,6 +92,13 @@ Each feature goes through the same eight steps, in order. Don't start the next f
 - **Backend:** `/candidates` list/search/detail/create/update/archive; duplicate warning by phone or email (warn, don't block); E.164 phone; ID proof stored as type + last 4 only. Files: a local upload adapter in dev (`uploads/` folder), behind a `FileStorage` interface so S3 or Azure Blob can replace it.
 - **Frontend:** candidate list (search, status filter), form, profile with the visit timeline (filled in as 04/05/08 land).
 - **Scoping:** INTERVIEWER sees only candidates on a round they are on (works once 04 exists).
+- **Built notes (2026-12-15):**
+  - New shared pieces: `common/phone` (E.164 via libphonenumber-js, masking), `common/storage` (`FileStorage` interface, `LocalFileStorage` in `UPLOAD_DIR`, file-type detection from magic bytes), `app.setup.ts` (HTTP pipeline shared by `main.ts` and e2e).
+  - New settings: `candidates.idProofTypes`, `files.limits` (resume 5 MB pdf/doc/docx, photo 2 MB jpeg/png/webp). New env: `PHONE_DEFAULT_COUNTRY`, `UPLOAD_DIR`, `UPLOAD_MAX_BYTES`. Migration `candidates_search_index` (pg_trgm GIN on name).
+  - **e2e suite exists now:** `npm run test:e2e` uses a separate `ivm_test` database (created and migrated automatically) and signs in through dev login. `openid-client` is stubbed there because it is ESM-only.
+  - Decisions 3–7 in the 02 doc (upload through the API, what interviewers see, list semantics, archive rules, audit).
+  - Verified: 31 candidate unit tests, 10 candidate and 3 auth e2e tests, and a smoke run against the live API through the Vite proxy (create, search by last 4, long ID → 400, upload and download, SECURITY → 403, archive). **Not yet done:** a person clicking through the pages in a browser.
+  - Shared `Button/Input/Select/Textarea` moved from `features/auth/components` to `shared/ui/form.tsx`.
 
 ### 03 · Interviewers
 

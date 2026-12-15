@@ -3,7 +3,7 @@ import { useAuth } from '@/shared/auth/useAuth';
 import { formatOfficeDateTime } from '@/shared/lib/time';
 import { ROLES, type Role } from '@/shared/types/roles';
 import type { AdminUser, UserFilters } from '../api/auth-api';
-import { Button, ErrorText, Input, Select } from '../components/form';
+import { Button, ErrorText, Input, Select } from '@/shared/ui/form';
 import { useSetActive, useSetRoleOverride, useUsers } from '../hooks/use-admin';
 
 /** Feature 01 › Admin › Users: role source, admin override (reason required), deactivate. */
