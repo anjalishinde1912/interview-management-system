@@ -1,0 +1,462 @@
+// Shared data model. Source of truth: docs/features/README.md ("Shared data model").
+// Every timestamp is timestamptz and stored in UTC; it is shown in OFFICE_TIMEZONE.
+// Naming: a relation `x` has its foreign-key column `xId` (for example markedInBy / markedInById).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ──────────────────────────────────────────────────────────────────
+
+enum Role {
+  SECURITY
+  INTERVIEWER
+  HR
+  ADMIN
+}
+
+enum RoleSource {
+  MAPPED // from RoleMapping (organization position), synced at every login
+  OVERRIDE // set by an admin; always wins
+}
+
+enum IdProofType {
+  AADHAAR
+  PAN
+  PASSPORT
+  DRIVING_LICENCE
+  VOTER_ID
+}
+
+enum VisitStatus {
+  EXPECTED
+  IN
+  COMPLETED
+  NO_SHOW
+  CANCELLED
+}
+
+enum VisitOutcome {
+  COMPLETED
+  VISITED_NOT_COMPLETED
+  PENDING_CONFIRMATION
+  NO_SHOW
+  CANCELLED
+}
+
+enum WalkInStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum InterviewStatus {
+  SCHEDULED
+  IN_PROGRESS
+  AWAITING_CONFIRMATION
+  COMPLETED
+  ENDED_EARLY
+  NOT_HELD
+  CANCELLED
+  NO_SHOW
+}
+
+enum CompletionSource {
+  INTERVIEWER
+  HR
+  EXIT
+}
+
+enum ExtensionKind {
+  FOLLOW_UP // counts towards the max of 2 per round
+  EARLY // made before expected end; does not count (max 1 per round)
+}
+
+// Where an action came from. Email only, no Teams/Slack (feature 10).
+enum ActionChannel {
+  APP
+  EMAIL
+}
+
+enum FollowUpResponse {
+  ONGOING
+  COMPLETED
+}
+
+// One-click email actions (features 07 and 08)
+enum ActionTokenAction {
+  EXTEND_30
+  EXTEND_60
+  COMPLETE
+  CONFIRM_COMPLETED
+  CONFIRM_LEFT_EARLY
+}
+
+enum NotificationType {
+  CANDIDATE_ARRIVED
+  ARRIVAL_CANCELLED
+  WALK_IN_REQUEST
+  WALK_IN_DECIDED
+  NEXT_ROUND_READY
+  ROUNDS_SHIFTED
+  OVERDUE_FIRST
+  OVERDUE_SECOND
+  CONFIRM_ROUND_OUTCOME
+  INTERVIEW_COMPLETED
+  END_OF_DAY_STILL_INSIDE
+  INTERVIEWER_REASSIGNED
+  INTERVIEW_CANCELLED
+  ROUND_NOT_HELD
+  EXTENDED
+  EXTENSION_LIMIT_REACHED
+  ROUND_ENDED_EARLY
+  UNMAPPED_POSITION // a user signed in with a position that maps to no role (01)
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+}
+
+enum NotificationPriority {
+  URGENT // sent at once, never grouped, ignores quiet hours
+  NORMAL // may be grouped and held outside office hours
+}
+
+enum NotificationStatus {
+  PENDING
+  HELD // NORMAL email waiting for office hours or the batch window
+  SENT
+  FAILED
+  DROPPED // no longer true when the worker re-checked state
+}
+
+// ─── Auth & people (01, 03) ─────────────────────────────────────────────────
+
+model User {
+  id                 String     @id @default(uuid())
+  name               String
+  email              String     @unique
+  position           String?
+  role               Role?
+  roleSource         RoleSource @default(MAPPED)
+  phone              String?
+  isActive           Boolean    @default(true)
+  /// Required when roleSource = OVERRIDE (01).
+  roleOverrideReason String?
+  lastLoginAt        DateTime?  @db.Timestamptz(3)
+  createdAt          DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime   @updatedAt @db.Timestamptz(3)
+
+  interviewer          Interviewer?
+  visitsMarkedIn       Visit[]         @relation("VisitMarkedInBy")
+  visitsMarkedOut      Visit[]         @relation("VisitMarkedOutBy")
+  walkInsRequested     WalkInRequest[] @relation("WalkInRequestedBy")
+  walkInsDecided       WalkInRequest[] @relation("WalkInDecidedBy")
+  interviewsCompleted  Interview[]     @relation("InterviewCompletedBy")
+  extensionsMade       Extension[]     @relation("ExtensionExtendedBy")
+  extensionsOnBehalfOf Extension[]     @relation("ExtensionOnBehalfOf")
+  followUpsResponded   FollowUp[]      @relation("FollowUpRespondedBy")
+  followUpsOnBehalfOf  FollowUp[]      @relation("FollowUpOnBehalfOf")
+  actionTokens         ActionToken[]
+  notifications        Notification[]
+  visitEvents          VisitEvent[]
+  sessions             Session[]
+  auditLogsActed       AuditLog[]      @relation("AuditLogActor")
+  auditLogsAbout       AuditLog[]      @relation("AuditLogSubject")
+}
+
+/// Server-side session. The cookie holds a random token; only its hash is stored.
+/// Idle timeout is checked against lastSeenAt using the role-based setting (01).
+model Session {
+  id         String    @id @default(uuid())
+  tokenHash  String    @unique
+  userId     String
+  user       User      @relation(fields: [userId], references: [id])
+  lastSeenAt DateTime  @db.Timestamptz(3)
+  revokedAt  DateTime? @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([userId])
+}
+
+/// Append-only audit trail for changes not tied to a visit: role changes, mappings, settings (01).
+model AuditLog {
+  id            String   @id @default(uuid())
+  type          String // e.g. ROLE_CHANGED, ROLE_MAPPING_CREATED, USER_DEACTIVATED
+  actorUserId   String? // null = system (position sync at login)
+  actor         User?    @relation("AuditLogActor", fields: [actorUserId], references: [id])
+  subjectUserId String?
+  subject       User?    @relation("AuditLogSubject", fields: [subjectUserId], references: [id])
+  at            DateTime @default(now()) @db.Timestamptz(3)
+  data          Json?
+
+  @@index([subjectUserId, at])
+  @@index([type, at])
+}
+
+/// Organization position → role. Positions are stored normalised (lower case, single spaces).
+model RoleMapping {
+  id        String   @id @default(uuid())
+  position  String   @unique
+  role      Role
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model Interviewer {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id])
+  department     String?
+  designation    String?
+  deskLocation   String?
+  phoneExtension String?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  panels InterviewPanelist[]
+}
+
+// ─── Candidates & visits (02, 04, 05, 08) ───────────────────────────────────
+
+model Candidate {
+  id              String       @id @default(uuid())
+  fullName        String
+  phone           String // E.164
+  email           String?
+  positionApplied String
+  idProofType     IdProofType?
+  idProofLast4    String?      @db.VarChar(4) // never the full ID number
+  photoUrl        String?
+  resumeUrl       String?
+  notes           String?
+  isArchived      Boolean      @default(false)
+  createdAt       DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime     @updatedAt @db.Timestamptz(3)
+
+  visits Visit[]
+
+  @@index([phone])
+  @@index([email])
+}
+
+model Visit {
+  id                  String        @id @default(uuid())
+  candidateId         String
+  candidate           Candidate     @relation(fields: [candidateId], references: [id])
+  scheduledDate       DateTime      @db.Date
+  status              VisitStatus   @default(EXPECTED)
+  entryAt             DateTime?     @db.Timestamptz(3)
+  exitAt              DateTime?     @db.Timestamptz(3)
+  markedInById        String?
+  markedInBy          User?         @relation("VisitMarkedInBy", fields: [markedInById], references: [id])
+  markedOutById       String?
+  markedOutBy         User?         @relation("VisitMarkedOutBy", fields: [markedOutById], references: [id])
+  lateByMinutes       Int?
+  visitorCardNo       String?
+  qrToken             String        @unique // random, printed on the visitor card
+  cardReturned        Boolean?
+  exitEnteredManually Boolean       @default(false)
+  exitRecordedAt      DateTime?     @db.Timestamptz(3)
+  outcome             VisitOutcome?
+  createdAt           DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime      @updatedAt @db.Timestamptz(3)
+
+  interviews    Interview[]
+  events        VisitEvent[]
+  walkInRequest WalkInRequest?
+
+  @@index([scheduledDate, status])
+  @@index([candidateId])
+}
+
+model WalkInRequest {
+  id            String       @id @default(uuid())
+  fullName      String
+  phone         String
+  idProofType   IdProofType
+  idProofLast4  String       @db.VarChar(4)
+  purpose       String
+  photoUrl      String?
+  status        WalkInStatus @default(PENDING)
+  requestedById String
+  requestedBy   User         @relation("WalkInRequestedBy", fields: [requestedById], references: [id])
+  decidedById   String?
+  decidedBy     User?        @relation("WalkInDecidedBy", fields: [decidedById], references: [id])
+  decidedAt     DateTime?    @db.Timestamptz(3)
+  reason        String?
+  visitId       String?      @unique
+  visit         Visit?       @relation(fields: [visitId], references: [id])
+  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime     @updatedAt @db.Timestamptz(3)
+
+  @@index([status])
+}
+
+// ─── Interview rounds (04, 06, 07) ──────────────────────────────────────────
+
+/// One interview ROUND. A visit has 1..N rounds that never overlap.
+model Interview {
+  id                String            @id @default(uuid())
+  visitId           String
+  visit             Visit             @relation(fields: [visitId], references: [id])
+  roundNumber       Int
+  title             String
+  scheduledStartAt  DateTime          @db.Timestamptz(3)
+  durationMinutes   Int
+  scheduledEndAt    DateTime          @db.Timestamptz(3)
+  expectedStartAt   DateTime          @db.Timestamptz(3)
+  expectedEndAt     DateTime          @db.Timestamptz(3)
+  shiftMinutes      Int               @default(0)
+  extensionCount    Int               @default(0) // 0..2, FOLLOW_UP extensions only
+  status            InterviewStatus   @default(SCHEDULED)
+  startedAt         DateTime?         @db.Timestamptz(3)
+  completedAt       DateTime?         @db.Timestamptz(3)
+  completedById     String?
+  completedBy       User?             @relation("InterviewCompletedBy", fields: [completedById], references: [id])
+  completionSource  CompletionSource?
+  calendarEventId   String?
+  wasOverdue        Boolean           @default(false)
+  maxOverdueMinutes Int               @default(0)
+  createdAt         DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime          @updatedAt @db.Timestamptz(3)
+
+  panelists    InterviewPanelist[]
+  extensions   Extension[]
+  followUps    FollowUp[]
+  actionTokens ActionToken[]
+
+  @@unique([visitId, roundNumber])
+  @@index([status, expectedEndAt])
+}
+
+/// 1..N interviewers per round, exactly one lead.
+model InterviewPanelist {
+  interviewId   String
+  interview     Interview   @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+  interviewerId String
+  interviewer   Interviewer @relation(fields: [interviewerId], references: [id])
+  isLead        Boolean     @default(false)
+
+  @@id([interviewId, interviewerId])
+  @@index([interviewerId])
+}
+
+model Extension {
+  id            String        @id @default(uuid())
+  interviewId   String
+  interview     Interview     @relation(fields: [interviewId], references: [id])
+  kind          ExtensionKind
+  sequence      Int? // 1 or 2 for FOLLOW_UP, null for EARLY
+  previousEndAt DateTime      @db.Timestamptz(3)
+  newEndAt      DateTime      @db.Timestamptz(3)
+  minutesAdded  Int // ≤ 60
+  reason        String?
+  extendedById  String
+  extendedBy    User          @relation("ExtensionExtendedBy", fields: [extendedById], references: [id])
+  onBehalfOfId  String?
+  onBehalfOf    User?         @relation("ExtensionOnBehalfOf", fields: [onBehalfOfId], references: [id])
+  channel       ActionChannel
+  createdAt     DateTime      @default(now()) @db.Timestamptz(3)
+
+  // Postgres treats NULLs as distinct, so this only limits FOLLOW_UP sequences 1 and 2.
+  @@unique([interviewId, kind, sequence])
+}
+
+model FollowUp {
+  id               String            @id @default(uuid())
+  interviewId      String
+  interview        Interview         @relation(fields: [interviewId], references: [id])
+  forExpectedEndAt DateTime          @db.Timestamptz(3)
+  firstNotifiedAt  DateTime          @db.Timestamptz(3)
+  secondNotifiedAt DateTime?         @db.Timestamptz(3)
+  response         FollowUpResponse?
+  respondedAt      DateTime?         @db.Timestamptz(3)
+  respondedById    String?
+  respondedBy      User?             @relation("FollowUpRespondedBy", fields: [respondedById], references: [id])
+  onBehalfOfId     String?
+  onBehalfOf       User?             @relation("FollowUpOnBehalfOf", fields: [onBehalfOfId], references: [id])
+
+  actionTokens ActionToken[]
+
+  @@unique([interviewId, forExpectedEndAt])
+}
+
+/// Signed, single-use one-click email link. Only the hash is stored.
+/// followUpId is set for OVERDUE_* links (07); CONFIRM_ROUND_OUTCOME links (08) have no follow-up.
+model ActionToken {
+  id               String            @id @default(uuid())
+  tokenHash        String            @unique
+  recipientUserId  String
+  recipient        User              @relation(fields: [recipientUserId], references: [id])
+  interviewId      String
+  interview        Interview         @relation(fields: [interviewId], references: [id])
+  followUpId       String?
+  followUp         FollowUp?         @relation(fields: [followUpId], references: [id])
+  action           ActionTokenAction
+  forExpectedEndAt DateTime          @db.Timestamptz(3)
+  expiresAt        DateTime          @db.Timestamptz(3)
+  usedAt           DateTime?         @db.Timestamptz(3)
+  createdAt        DateTime          @default(now()) @db.Timestamptz(3)
+}
+
+// ─── Notifications, audit, reports, settings (09, 10) ───────────────────────
+
+/// One row per recipient per channel.
+model Notification {
+  id              String               @id @default(uuid())
+  type            NotificationType
+  priority        NotificationPriority
+  recipientUserId String
+  recipient       User                 @relation(fields: [recipientUserId], references: [id])
+  channel         NotificationChannel
+  payload         Json
+  dedupeKey       String // e.g. OVERDUE_FIRST:{interviewId}:{expectedEndAt}
+  status          NotificationStatus   @default(PENDING)
+  attempts        Int                  @default(0)
+  lastError       String?
+  sentAt          DateTime?            @db.Timestamptz(3)
+  readAt          DateTime?            @db.Timestamptz(3)
+  createdAt       DateTime             @default(now()) @db.Timestamptz(3)
+
+  @@unique([dedupeKey, recipientUserId, channel])
+  @@index([recipientUserId, readAt])
+  @@index([status])
+}
+
+/// Append-only audit trail. Written in the same transaction as every state change.
+model VisitEvent {
+  id          String   @id @default(uuid())
+  visitId     String
+  visit       Visit    @relation(fields: [visitId], references: [id])
+  type        String // e.g. MARKED_IN, EXTENDED, ROUND_COMPLETED
+  actorUserId String? // null = system (job, sweeper)
+  actor       User?    @relation(fields: [actorUserId], references: [id])
+  at          DateTime @default(now()) @db.Timestamptz(3)
+  data        Json?
+
+  @@index([visitId, at])
+}
+
+model MonthlyStats {
+  month          String   @id // YYYY-MM
+  metrics        Json
+  perInterviewer Json
+  calculatedAt   DateTime @db.Timestamptz(3)
+}
+
+/// Runtime settings editable by ADMIN (office hours, batch window, idle timeouts, limits).
+/// "No hard-coded times or limits" (common review checklist).
+model Setting {
+  key         String   @id
+  value       Json
+  updatedById String?
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+}
