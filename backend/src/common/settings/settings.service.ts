@@ -7,11 +7,27 @@ const CACHE_TTL_MS = 30_000;
 /** Keys in the `Setting` table. Defaults are seeded by prisma/seed.ts. */
 export const SETTING_KEYS = {
   IDLE_TIMEOUT_MINUTES: 'auth.idleTimeoutMinutes',
+  ID_PROOF_TYPES: 'candidates.idProofTypes',
+  FILE_LIMITS: 'files.limits',
+  ROUND_DURATION: 'interviews.roundDurationMinutes',
 } as const;
+
+/** Upload rules per kind of file (02). Types are the names from common/storage/file-type.ts. */
+export interface FileLimit {
+  maxBytes: number;
+  types: string[];
+}
+export type FileLimits = Record<'resume' | 'photo', FileLimit>;
 
 /** Used only if a setting row is missing, so the app still behaves safely. */
 const FALLBACKS: Record<string, Prisma.JsonValue> = {
   [SETTING_KEYS.IDLE_TIMEOUT_MINUTES]: { SECURITY: 15, default: 480 },
+  [SETTING_KEYS.ID_PROOF_TYPES]: ['AADHAAR', 'PAN', 'PASSPORT', 'DRIVING_LICENCE', 'VOTER_ID'],
+  [SETTING_KEYS.FILE_LIMITS]: {
+    resume: { maxBytes: 5 * 1024 * 1024, types: ['pdf', 'docx', 'doc'] },
+    photo: { maxBytes: 2 * 1024 * 1024, types: ['jpeg', 'png', 'webp'] },
+  },
+  [SETTING_KEYS.ROUND_DURATION]: { min: 15, max: 240 },
 };
 
 /**
@@ -46,5 +62,22 @@ export class SettingsService {
   async idleTimeoutMinutes(role: Role | null): Promise<number> {
     const value = await this.get<Record<string, number>>(SETTING_KEYS.IDLE_TIMEOUT_MINUTES);
     return (role ? value[role] : undefined) ?? value.default ?? 480;
+  }
+
+  /**
+   * ID proof types offered in forms (02). A subset of the IdProofType enum: the database
+   * enum is the hard limit, this setting chooses which of those are currently accepted.
+   */
+  idProofTypes(): Promise<string[]> {
+    return this.get<string[]>(SETTING_KEYS.ID_PROOF_TYPES);
+  }
+
+  fileLimits(): Promise<FileLimits> {
+    return this.get<FileLimits & Prisma.JsonObject>(SETTING_KEYS.FILE_LIMITS);
+  }
+
+  /** Allowed length of one interview round, in minutes (04: 15–240, configurable). */
+  roundDurationMinutes(): Promise<{ min: number; max: number }> {
+    return this.get<{ min: number; max: number }>(SETTING_KEYS.ROUND_DURATION);
   }
 }

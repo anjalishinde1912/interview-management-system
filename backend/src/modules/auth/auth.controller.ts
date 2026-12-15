@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   ForbiddenException,
@@ -19,7 +20,7 @@ import { Public } from '../../common/decorators/public.decorator';
 import { SESSION_COOKIE, SessionService } from '../../common/session/session.service';
 import type { AuthUser } from '../../common/types/auth-user';
 import { AuthService } from './auth.service';
-import { DevLoginDto } from './dto/dev-login.dto';
+import { DevLoginCheckDto, DevLoginDto } from './dto/dev-login.dto';
 import { OIDC_PENDING_COOKIE, OIDC_PENDING_MAX_AGE_MS, OidcService } from './oidc.service';
 
 /** Endpoints and roles: docs/features/01-auth.md (section "API"). */
@@ -79,7 +80,23 @@ export class AuthController {
     }
   }
 
-  /** Development only (AUTH_DEV_LOGIN=true): sign in with an email, name and position. */
+  /**
+   * Development only: tells the login page whether to show "Login" (account exists)
+   * or "Sign up" (new account). Reveals whether an email is registered, so never enable in production.
+   */
+  @Public()
+  @Post('dev-login/check')
+  @HttpCode(HttpStatus.OK)
+  async devLoginCheck(@Body() dto: DevLoginCheckDto): Promise<{ exists: boolean; name: string | null }> {
+    if (!this.devLoginEnabled()) throw new NotFoundException();
+    const existing = await this.authService.findByEmail(dto.email);
+    return { exists: existing !== null, name: existing?.name ?? null };
+  }
+
+  /**
+   * Development only (AUTH_DEV_LOGIN=true). Login: an existing user sends only the email and keeps
+   * their stored name and position. Sign up: a new user sends email, name and position.
+   */
   @Public()
   @Post('dev-login')
   async devLogin(
@@ -87,10 +104,14 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthUser> {
     if (!this.devLoginEnabled()) throw new NotFoundException();
+    const existing = await this.authService.findByEmail(dto.email);
+    if (!existing && !dto.name?.trim()) {
+      throw new BadRequestException('No account for this email. Sign up with your name and position.');
+    }
     const user = await this.authService.signIn({
       email: dto.email,
-      name: dto.name,
-      position: dto.position ?? null,
+      name: dto.name?.trim() || existing!.name,
+      position: dto.position !== undefined ? dto.position : (existing?.position ?? null),
     });
     await this.startSession(res, user.id);
     return { id: user.id, email: user.email, name: user.name, role: user.role };

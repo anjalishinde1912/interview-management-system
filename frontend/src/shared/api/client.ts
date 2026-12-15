@@ -33,7 +33,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     credentials: 'include',
     ...init,
     headers: {
-      'Content-Type': 'application/json',
+      // A FormData body sets its own multipart Content-Type (with the boundary).
+      ...(init.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
       ...(init.headers as Record<string, string> | undefined),
     },
   });
@@ -62,4 +63,9 @@ export const api = {
   put: <T>(path: string, body?: unknown) => request<T>(path, withBody('PUT', body)),
   patch: <T>(path: string, body?: unknown) => request<T>(path, withBody('PATCH', body)),
   delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
+  /** multipart/form-data upload. */
+  postForm: <T>(path: string, form: FormData) => request<T>(path, { method: 'POST', body: form }),
 };
+
+/** URL for a file the API streams after its own access check (same origin, so the cookie is sent). */
+export const apiUrl = (path: string) => `${BASE_URL}${path}`;

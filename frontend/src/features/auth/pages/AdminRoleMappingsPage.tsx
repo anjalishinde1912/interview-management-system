@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ROLES, type Role } from '@/shared/types/roles';
 import type { RoleMapping } from '../api/auth-api';
-import { Button, ErrorText, Input, Select } from '../components/form';
+import { Button, ErrorText, Input, Select } from '@/shared/ui/form';
 import { useDeleteRoleMapping, useRoleMappings, useSaveRoleMapping } from '../hooks/use-admin';
 
 /** Feature 01 › Admin › Role mappings: organization position → role. */

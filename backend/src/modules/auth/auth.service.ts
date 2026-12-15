@@ -22,6 +22,11 @@ export class AuthService {
     private readonly notifications: NotificationsService,
   ) {}
 
+  /** Looks a user up by email, normalized the same way sign-in stores it. */
+  findByEmail(email: string): Promise<User | null> {
+    return this.prisma.user.findUnique({ where: { email: email.trim().toLowerCase() } });
+  }
+
   /**
    * Creates the user on first sign-in and syncs the role from the position on EVERY sign-in.
    * An admin override always wins. Role changes are audited; an unmapped position alerts admins.

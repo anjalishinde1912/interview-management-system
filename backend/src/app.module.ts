@@ -8,6 +8,7 @@ import { PrismaModule } from './common/prisma/prisma.module';
 import { RealtimeModule } from './common/realtime/realtime.module';
 import { SessionModule } from './common/session/session.module';
 import { SettingsModule } from './common/settings/settings.module';
+import { StorageModule } from './common/storage/storage.module';
 import { validateEnv } from './config/env.validation';
 import { HealthController } from './health.controller';
 import { AuthModule } from './modules/auth/auth.module';
@@ -37,6 +38,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
     SettingsModule,
     SessionModule,
     RealtimeModule,
+    StorageModule,
 
     // Features, in the suggested build order (docs/features/README.md)
     AuthModule,

@@ -60,7 +60,7 @@ npm run dev
 
 Useful scripts: backend `npm test`, `npm run lint`, `npm run prisma:studio`; frontend `npm run build`, `npm run lint`.
 
-**Signing in locally:** with `AUTH_DEV_LOGIN=true` in `backend/.env`, the login page shows a development form (email, name, position). Use position `System Administrator` for ADMIN, `HR Executive` for HR, `Security Officer` for SECURITY. Company SSO is used once the `OIDC_*` variables are set. Build progress and the per-feature process: [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
+**Signing in locally:** with `AUTH_DEV_LOGIN=true` in `backend/.env`, the login page shows a development form. Enter an email first: an existing account gets **Login** (no other fields), a new one gets **Sign up** (name, position). When signing up, use position `System Administrator` for ADMIN, `HR Executive` for HR, `Security Officer` for SECURITY. Company SSO is used once the `OIDC_*` variables are set. Build progress and the per-feature process: [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md).
 
 ## Conventions
 
