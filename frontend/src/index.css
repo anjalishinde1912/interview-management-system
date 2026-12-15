@@ -1,8 +1,16 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-/* shadcn/ui theme tokens (neutral). `npx shadcn add <component>` reads these. */
+/*
+ * Theme: Coditas brand (violet primary, Urbanist headings, Inter body).
+ * shadcn/ui tokens are kept so `npx shadcn add <component>` picks the brand up.
+ * Text colours are darkened where the raw brand hue is below WCAG AA (4.5:1) on white:
+ *   brand red #FF174F -> #D1123F for text, brand turquoise #11CAE6 -> #0B7C8E for text.
+ */
 @theme inline {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: "Urbanist", "Inter", ui-sans-serif, system-ui, sans-serif;
+
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -25,35 +33,85 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+
+  /* Brand + status colours, usable as bg-brand-violet, text-info, etc. */
+  --color-brand-violet: #9900e6;
+  --color-brand-turquoise: #11cae6;
+  --color-brand-red: #ff174f;
+  --color-brand-purple: #5b0ffe;
+  --color-sidebar: #171717;
+  --color-info: #0b7c8e;
+  --color-success: #15803d;
+  --color-warning: #b45309;
 }
 
 :root {
   --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --background: #f7f6fa;
+  --foreground: #171717;
+  --card: #ffffff;
+  --card-foreground: #171717;
+  --popover: #ffffff;
+  --popover-foreground: #171717;
+  --primary: #9900e6;
+  --primary-foreground: #ffffff;
+  --secondary: #f3e8fd;
+  --secondary-foreground: #6b00a1;
+  --muted: #f5f5f5;
+  --muted-foreground: #736a85;
+  --accent: #f3e8fd;
+  --accent-foreground: #6b00a1;
+  --destructive: #d1123f;
+  --border: #ebe9ef;
+  --input: #dcd8e3;
+  --ring: #9900e6;
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    @apply scroll-smooth;
+  }
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-heading tracking-tight;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+  ::selection {
+    @apply bg-primary/20;
+  }
+}
+
+@layer components {
+  /* Data tables inside <TableCard>. */
+  .data-table {
+    @apply w-full text-sm;
+  }
+  .data-table thead th {
+    @apply bg-muted/60 px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide whitespace-nowrap text-muted-foreground;
+  }
+  .data-table tbody td {
+    @apply border-t px-4 py-3 align-middle;
+  }
+  .data-table tbody tr {
+    @apply transition-colors hover:bg-accent/40;
+  }
+}
+
+@layer utilities {
+  .bg-brand-gradient {
+    background-image: linear-gradient(135deg, #9900e6, #11cae6);
+  }
+  .bg-brand-gradient-alt {
+    background-image: linear-gradient(135deg, #9900e6, #5b0ffe);
   }
 }

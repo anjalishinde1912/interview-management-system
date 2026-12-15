@@ -1,7 +1,10 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { cn } from '@/shared/lib/utils';
 import { officeDateOf, officeTimeOf, officeToday } from '@/shared/lib/time';
-import { Button, ErrorText, Input, Select, Textarea } from '@/shared/ui/form';
+import { Button, ErrorText, Field, Input, Select, Textarea } from '@/shared/ui/form';
+import { CalendarIcon, CandidatesIcon, FileIcon, ShieldIcon } from '@/shared/ui/icons';
+import { Card, Notice } from '@/shared/ui/surface';
 import { ID_PROOF_LABELS, type CandidateDetail, type CandidateInput, type VisitSlotInput } from '../api/candidates-api';
 import { useDuplicates, useIdProofTypes, useSaveCandidate } from '../hooks/use-candidates';
 
@@ -97,8 +100,8 @@ export function CandidateForm({ candidate, onSaved, onCancel }: Props) {
     form.fullName.trim() && form.phone.trim() && form.positionApplied.trim() && !visitIncomplete && !save.isPending;
 
   return (
-    <form onSubmit={submit} className="max-w-2xl space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2">
+    <form onSubmit={submit} className="max-w-3xl space-y-5">
+      <Section icon={<CandidatesIcon />} title="Candidate details" className="sm:grid-cols-2">
         <Field label="Full name" required>
           <Input value={form.fullName} maxLength={200} onChange={(e) => set('fullName')(e.target.value)} autoFocus />
         </Field>
@@ -111,16 +114,15 @@ export function CandidateForm({ candidate, onSaved, onCancel }: Props) {
         <Field label="Email">
           <Input type="email" value={form.email ?? ''} maxLength={254} onChange={(e) => set('email')(e.target.value)} />
         </Field>
-      </div>
+      </Section>
 
       {duplicates.data && duplicates.data.length > 0 && (
-        <div role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          <p className="font-medium">A candidate with the same phone or email already exists.</p>
-          <p>You can still save: people sometimes return for a different role.</p>
+        <Notice tone="warning" title="A candidate with the same phone or email already exists">
+          <p className="text-muted-foreground">You can still save: people sometimes return for a different role.</p>
           <ul className="mt-1 list-disc pl-5">
             {duplicates.data.map((d) => (
               <li key={d.id}>
-                <Link to={`/candidates/${d.id}`} className="underline" target="_blank">
+                <Link to={`/candidates/${d.id}`} className="font-medium text-primary underline" target="_blank">
                   {d.fullName}
                 </Link>{' '}
                 · {d.positionApplied} · same {d.matchedOn.join(' and ')}
@@ -128,11 +130,15 @@ export function CandidateForm({ candidate, onSaved, onCancel }: Props) {
               </li>
             ))}
           </ul>
-        </div>
+        </Notice>
       )}
 
-      <fieldset className="grid gap-4 rounded-md border p-3 sm:grid-cols-2">
-        <legend className="px-1 text-sm font-medium">Government ID proof (optional; security records it at entry if missing)</legend>
+      <Section
+        icon={<ShieldIcon />}
+        title="Government ID proof"
+        description="Optional. Security records it at entry if it's missing."
+        className="sm:grid-cols-2"
+      >
         <Field label="ID type">
           <Select
             value={form.idProofType ?? ''}
@@ -161,10 +167,14 @@ export function CandidateForm({ candidate, onSaved, onCancel }: Props) {
             onChange={(e) => set('idProofLast4')(e.target.value.toUpperCase())}
           />
         </Field>
-      </fieldset>
+      </Section>
 
-      <fieldset className="grid gap-4 rounded-md border p-3 sm:grid-cols-3">
-        <legend className="px-1 text-sm font-medium">Visit date and time (optional; office time)</legend>
+      <Section
+        icon={<CalendarIcon />}
+        title="Visit date and time"
+        description="Optional. Times are in office time."
+        className="sm:grid-cols-3"
+      >
         {existingVisit.locked ? (
           <p className="text-sm text-muted-foreground sm:col-span-3">
             This visit has several rounds or has already started, so it can't be moved from here.
@@ -211,32 +221,51 @@ export function CandidateForm({ candidate, onSaved, onCancel }: Props) {
             </p>
           </>
         )}
-      </fieldset>
+      </Section>
 
-      <Field label="Notes">
-        <Textarea value={form.notes ?? ''} maxLength={2000} onChange={(e) => set('notes')(e.target.value)} className="w-full" />
-      </Field>
+      <Section icon={<FileIcon />} title="Notes">
+        <Field label="Notes">
+          <Textarea value={form.notes ?? ''} maxLength={2000} onChange={(e) => set('notes')(e.target.value)} className="w-full" />
+        </Field>
+      </Section>
 
       <ErrorText error={save.error} />
-      <div className="flex gap-2">
-        <Button type="submit" variant="primary" disabled={!canSubmit}>
+      <div className="sticky bottom-0 z-10 flex gap-2 border-t bg-background/90 py-4 backdrop-blur">
+        <Button type="submit" variant="primary" size="lg" disabled={!canSubmit}>
           {save.isPending ? 'Saving…' : candidate ? 'Save changes' : 'Create candidate'}
         </Button>
-        <Button onClick={onCancel}>Cancel</Button>
+        <Button size="lg" onClick={onCancel}>
+          Cancel
+        </Button>
       </div>
     </form>
   );
 }
 
-function Field({ label, required, hint, children }: { label: string; required?: boolean; hint?: string; children: ReactNode }) {
+/** A titled card that groups related fields. */
+function Section({
+  icon,
+  title,
+  description,
+  className,
+  children,
+}: {
+  icon: ReactNode;
+  title: string;
+  description?: string;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
-    <label className="flex flex-col gap-1 text-sm">
-      <span className="font-medium">
-        {label}
-        {required && <span className="text-destructive"> *</span>}
-      </span>
-      {children}
-      {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
-    </label>
+    <Card className="p-5">
+      <div className="mb-4 flex items-start gap-3">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-primary">{icon}</span>
+        <div>
+          <h2 className="text-base font-bold">{title}</h2>
+          {description && <p className="text-sm text-muted-foreground">{description}</p>}
+        </div>
+      </div>
+      <div className={cn('grid gap-4', className)}>{children}</div>
+    </Card>
   );
 }
